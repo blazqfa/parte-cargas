@@ -1034,7 +1034,7 @@ function editarTransportista(envioId){
             <select class="form-select" id="f-asignado">
               <option value="">—</option>
               <option>LOURDES</option><option>DAVID</option><option>MARIOLA</option>
-              <option>JOSE MANUEL</option><option>ORIANA</option>
+              <option>JOSE MANUEL</option><option>LUISA</option>
             </select>
           </div>
           <div class="form-group">
@@ -2018,6 +2018,7 @@ function editarEnvio(id){
   consegnas.forEach(c=>{addField('consegnas-form-container','consegna-form');cc.lastElementChild.querySelector('input').value=c;});
   setVal('f-fllegada',e.fllegada); setVal('f-fentrega',e.fentrega); setVal('f-fcarga',e.fcarga);
   setVal('f-estado',e.estado); setVal('f-agencia',e.agencia); setVal('f-ftrans',e.ftrans);
+  {const sa=document.getElementById('f-asignado');if(sa&&e.asignado&&![...sa.options].some(o=>o.value===e.asignado)){const o=document.createElement('option');o.textContent=e.asignado;o.dataset.legacy='1';sa.appendChild(o);}}
   setVal('f-negocio',e.negocio); setVal('f-asignado',e.asignado); setVal('f-tipocamion',e.tipocamion);
   setVal('f-cliente',e.cliente); setVal('f-refcarga',e.refcarga); setVal('f-pallets',e.pallets);
   setVal('f-destino',e.destino); setVal('f-lugarcarga',e.lugarcarga); setVal('f-horacarga',e.horacarga);
