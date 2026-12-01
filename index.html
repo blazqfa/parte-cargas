@@ -1034,7 +1034,7 @@ function editarTransportista(envioId){
             <select class="form-select" id="f-asignado">
               <option value="">—</option>
               <option>LOURDES</option><option>DAVID</option><option>MARIOLA</option>
-              <option>JOSE MANUEL</option><option>ORIANA</option><option>LUISA</option>
+              <option>JOSE MANUEL</option><option>ORIANA</option>
             </select>
           </div>
           <div class="form-group">
@@ -3549,6 +3549,7 @@ function editarTransportista(envioId){
   document.getElementById('modal-trans-manual').classList.add('open');
 }
 
+function links_label(col,k){ return /links/i.test(col) ? 'Foto '+(k+1) : 'Ver'; }
 // ── CHECKLISTS — ver registros ────────────────────────────────────────────────
 async function verRegistrosChecklist(tipo) {
   const panel = document.getElementById('checklist-registros');
@@ -3558,8 +3559,9 @@ async function verRegistrosChecklist(tipo) {
   body.innerHTML = '<div style="padding:20px;color:var(--text2);font-size:13px;">⏳ Cargando...</div>';
   panel.style.display = 'block';
   try {
-    const url = getGsUrl();
-    const res  = await fetch(url, { method:'POST', body: JSON.stringify({ action: 'getChecklist', tipo }) });
+    const url = GS_URL;
+    if (!url) { showConfigModal(); throw new Error('Sin URL configurada'); }
+    const res  = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({ action: 'getChecklist', tipo }) });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error||'Error');
     const rows = data.data || [];
@@ -3570,7 +3572,11 @@ async function verRegistrosChecklist(tipo) {
     rows.forEach((r,i) => {
       html += `<tr style="background:${i%2?'#f9fafc':'#fff'};">` + cols.map(c=>{
         const v = r[c]||'';
-        if (String(v).startsWith('https://')) return `<td style="padding:7px 10px;border-bottom:1px solid var(--border);"><a href="${v}" target="_blank" style="color:var(--c1);">📎 Ver</a></td>`;
+        if (String(v).startsWith('https://')) {
+          const links = String(v).split(/\s+/).filter(l=>l.startsWith('https://'))
+            .map((l,k)=>`<a href="${l}" target="_blank" style="color:var(--c1);margin-right:6px;">📎 ${links_label(c,k)}</a>`).join('');
+          return `<td style="padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${links}</td>`;
+        }
         return `<td style="padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${v}</td>`;
       }).join('') + '</tr>';
     });
