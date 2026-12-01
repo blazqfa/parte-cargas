@@ -1452,7 +1452,7 @@ function editarTransportista(envioId){
 </div>
 
 <!-- PÁGINA CHECKLISTS -->
-<div class="page" id="page-checklists">
+<div class="page" id="page-checklists" style="max-width:none;">
   <div class="section-header">
     <div class="section-title">📋 Checklists de Camiones</div>
   </div>
@@ -1504,12 +1504,16 @@ function editarTransportista(envioId){
   </div>
 
   <!-- Panel registros -->
-  <div id="checklist-registros" style="display:none;margin-top:1.5rem;max-width:900px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
-      <div style="font-size:14px;font-weight:600;color:var(--c2);" id="checklist-reg-titulo"></div>
+  <div id="checklist-registros" style="display:none;margin-top:1.5rem;width:100%;">
+    <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.75rem;">
+      <div style="font-size:14px;font-weight:600;color:var(--c2);margin-right:auto;" id="checklist-reg-titulo"></div>
+      <input id="cl-buscar" class="form-input" placeholder="🔍 Buscar OT / pedido…" oninput="renderChecklistTabla()" style="width:220px;padding:7px 10px;font-size:13px;"/>
+      <span id="cl-sel-count" style="font-size:12px;color:var(--text2);"></span>
+      <button class="btn" onclick="copiarChecklistSel()">📋 Copiar para correo</button>
+      <button class="btn" onclick="exportarChecklistSel()">⬇ Exportar Excel</button>
       <button onclick="document.getElementById('checklist-registros').style.display='none'" style="background:none;border:none;cursor:pointer;color:var(--text2);font-size:18px;">✕</button>
     </div>
-    <div id="checklist-reg-body" style="background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:auto;max-height:420px;"></div>
+    <div id="checklist-reg-body" style="background:#fff;border:1px solid var(--border);border-radius:var(--radius);overflow:auto;max-height:calc(100vh - 260px);"></div>
   </div>
 </div>
 
@@ -3550,42 +3554,125 @@ function editarTransportista(envioId){
   document.getElementById('modal-trans-manual').classList.add('open');
 }
 
-function links_label(col,k){ return /links/i.test(col) ? 'Foto '+(k+1) : 'Ver'; }
-// ── CHECKLISTS — ver registros ────────────────────────────────────────────────
+// ── CHECKLISTS — ver, seleccionar, copiar y exportar ─────────────────────────
+let _clRows = [], _clTipo = '', _clSel = new Set();
+const _esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _clLinks = v => String(v||'').split(/\s+/).filter(l=>l.startsWith('https://'));
+
 async function verRegistrosChecklist(tipo) {
   const panel = document.getElementById('checklist-registros');
-  const titulo = document.getElementById('checklist-reg-titulo');
-  const body   = document.getElementById('checklist-reg-body');
-  titulo.textContent = (tipo==='LLEGADA' ? '🚛 Registros Check List Llegada' : '📦 Registros Check List Carga');
+  const body  = document.getElementById('checklist-reg-body');
+  document.getElementById('checklist-reg-titulo').textContent = (tipo==='LLEGADA' ? '🚛 Registros Check List Llegada' : '📦 Registros Check List Carga');
   body.innerHTML = '<div style="padding:20px;color:var(--text2);font-size:13px;">⏳ Cargando...</div>';
   panel.style.display = 'block';
+  _clTipo = tipo; _clSel = new Set(); _clRows = [];
   try {
-    const url = GS_URL;
-    if (!url) { showConfigModal(); throw new Error('Sin URL configurada'); }
-    const res  = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({ action: 'getChecklist', tipo }) });
+    if (!GS_URL) { showConfigModal(); throw new Error('Sin URL configurada'); }
+    const res  = await fetch(GS_URL, { method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify({ action: 'getChecklist', tipo }) });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error||'Error');
-    const rows = data.data || [];
-    if (!rows.length) { body.innerHTML = '<div style="padding:20px;color:var(--text2);font-size:13px;">Sin registros todavía.</div>'; return; }
-    let html = '<table style="width:100%;border-collapse:collapse;font-size:12px;">';
-    const cols = Object.keys(rows[0]);
-    html += '<thead><tr>' + cols.map(c=>`<th style="padding:8px 10px;text-align:left;background:var(--bg3);border-bottom:2px solid var(--border);font-weight:600;white-space:nowrap;">${c}</th>`).join('') + '</tr></thead><tbody>';
-    rows.forEach((r,i) => {
-      html += `<tr style="background:${i%2?'#f9fafc':'#fff'};">` + cols.map(c=>{
-        const v = r[c]||'';
-        if (String(v).startsWith('https://')) {
-          const links = String(v).split(/\s+/).filter(l=>l.startsWith('https://'))
-            .map((l,k)=>`<a href="${l}" target="_blank" style="color:var(--c1);margin-right:6px;">📎 ${links_label(c,k)}</a>`).join('');
-          return `<td style="padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${links}</td>`;
-        }
-        return `<td style="padding:7px 10px;border-bottom:1px solid var(--border);white-space:nowrap;">${v}</td>`;
-      }).join('') + '</tr>';
-    });
-    html += '</tbody></table>';
-    body.innerHTML = html;
+    _clRows = data.data || [];
+    renderChecklistTabla();
   } catch(err) {
-    body.innerHTML = `<div style="padding:20px;color:var(--urgent);font-size:13px;">❌ ${err.message}</div>`;
+    body.innerHTML = `<div style="padding:20px;color:var(--urgent);font-size:13px;">❌ ${_esc(err.message)}</div>`;
   }
+}
+
+function _clFiltradas() {
+  const q = (document.getElementById('cl-buscar')?.value||'').trim().toLowerCase();
+  return _clRows.map((r,i)=>({r,i})).filter(o => !q || Object.values(o.r).join(' ').toLowerCase().includes(q));
+}
+
+function renderChecklistTabla() {
+  const body = document.getElementById('checklist-reg-body');
+  if (!_clRows.length) { body.innerHTML = '<div style="padding:20px;color:var(--text2);font-size:13px;">Sin registros todavía.</div>'; _clCount(); return; }
+  const cols = Object.keys(_clRows[0]);
+  const lista = _clFiltradas();
+  const todos = lista.length && lista.every(o=>_clSel.has(o.i));
+  const th = 'padding:9px 10px;text-align:left;background:var(--bg3);border-bottom:2px solid var(--border);font-weight:600;white-space:nowrap;position:sticky;top:0;z-index:1;';
+  const td = 'padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top;';
+  let html = '<table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr>'
+    + `<th style="${th}width:34px;"><input type="checkbox" ${todos?'checked':''} onclick="clToggleTodos(this.checked)" title="Seleccionar todos"/></th>`
+    + cols.map(c=>`<th style="${th}">${_esc(c)}</th>`).join('') + '</tr></thead><tbody>';
+  lista.forEach(({r,i},n) => {
+    const sel = _clSel.has(i);
+    html += `<tr style="background:${sel?'#e8f1fb':(n%2?'#f9fafc':'#fff')};cursor:pointer;" onclick="if(event.target.tagName!=='A'&&event.target.tagName!=='INPUT')clToggle(${i})">`
+      + `<td style="${td}"><input type="checkbox" ${sel?'checked':''} onclick="clToggle(${i})"/></td>`
+      + cols.map(c=>{
+          const v = r[c]||'';
+          const links = _clLinks(v);
+          if (links.length) {
+            const lbl = /links/i.test(c) ? (k=>'Foto '+(k+1)) : (()=>'Carpeta');
+            return `<td style="${td}white-space:nowrap;">${links.map((l,k)=>`<a href="${l}" target="_blank" style="color:var(--c1);margin-right:8px;">📎 ${lbl(k)}</a>`).join('')}</td>`;
+          }
+          if (String(v).startsWith('Error Drive')) return `<td style="${td}color:var(--urgent);white-space:nowrap;" title="${_esc(v)}">⚠ Fotos no subidas</td>`;
+          const color = v==='NO' ? 'color:var(--urgent);font-weight:600;' : '';
+          return `<td style="${td}${color}${c==='Anomalías'?'min-width:220px;':'white-space:nowrap;'}">${_esc(v)}</td>`;
+        }).join('') + '</tr>';
+  });
+  html += '</tbody></table>';
+  body.innerHTML = html;
+  _clCount();
+}
+
+function _clCount() {
+  const el = document.getElementById('cl-sel-count');
+  if (el) el.textContent = _clSel.size ? _clSel.size + ' seleccionado(s)' : '';
+}
+function clToggle(i) { _clSel.has(i) ? _clSel.delete(i) : _clSel.add(i); renderChecklistTabla(); }
+function clToggleTodos(on) { _clFiltradas().forEach(o => on ? _clSel.add(o.i) : _clSel.delete(o.i)); renderChecklistTabla(); }
+
+function _clSeleccion() {
+  const rows = [..._clSel].sort((a,b)=>a-b).map(i=>_clRows[i]);
+  if (!rows.length) { alert('Selecciona al menos un registro con la casilla.'); return null; }
+  return rows;
+}
+
+async function copiarChecklistSel() {
+  const rows = _clSeleccion(); if (!rows) return;
+  const cols = Object.keys(rows[0]).filter(c=>c!=='Carpeta Fotos' || true);
+  const th = 'border:1px solid #c9d3df;padding:5px 8px;background:#0d2340;color:#fff;font-family:Arial;font-size:12px;text-align:left;';
+  const td = 'border:1px solid #c9d3df;padding:5px 8px;font-family:Arial;font-size:12px;vertical-align:top;';
+  const titulo = _clTipo==='LLEGADA' ? 'Check List Llegada' : 'Check List Carga';
+  let html = `<p style="font-family:Arial;font-size:13px;font-weight:bold;">${titulo}</p><table style="border-collapse:collapse;"><tr>`
+    + cols.map(c=>`<th style="${th}">${_esc(c)}</th>`).join('') + '</tr>';
+  let txt = cols.join('\t') + '\n';
+  rows.forEach(r => {
+    html += '<tr>' + cols.map(c=>{
+      const v = r[c]||''; const links = _clLinks(v);
+      if (links.length) return `<td style="${td}">${links.map((l,k)=>`<a href="${l}">${/links/i.test(c)?'Foto '+(k+1):'Carpeta'}</a>`).join(' ')}</td>`;
+      if (String(v).startsWith('Error Drive')) return `<td style="${td}">Sin fotos</td>`;
+      return `<td style="${td}${v==='NO'?'color:#c0365a;font-weight:bold;':''}">${_esc(v)}</td>`;
+    }).join('') + '</tr>';
+    txt += cols.map(c=>{ const v=r[c]||''; return String(v).startsWith('Error Drive') ? 'Sin fotos' : String(v).replace(/\s*\n\s*/g,' '); }).join('\t') + '\n';
+  });
+  html += '</table>';
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html':  new Blob([html], {type:'text/html'}),
+      'text/plain': new Blob([txt],  {type:'text/plain'})
+    })]);
+  } catch(e) {
+    // Alternativa para navegadores sin ClipboardItem
+    const d = document.createElement('div'); d.innerHTML = html; d.style.position='fixed'; d.style.left='-9999px';
+    document.body.appendChild(d);
+    const rg = document.createRange(); rg.selectNodeContents(d);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(rg);
+    document.execCommand('copy'); s.removeAllRanges(); d.remove();
+  }
+  alert('✅ ' + rows.length + ' registro(s) copiado(s). Pega (Ctrl+V) en el correo.');
+}
+
+function exportarChecklistSel() {
+  const rows = _clSeleccion(); if (!rows) return;
+  if (typeof XLSX === 'undefined') { alert('No se ha podido cargar la librería de Excel.'); return; }
+  const datos = rows.map(r => { const o={}; Object.keys(r).forEach(c=>{ const v=r[c]||''; o[c]=String(v).startsWith('Error Drive')?'Sin fotos':String(v).replace(/\s*\n\s*/g,' | '); }); return o; });
+  const ws = XLSX.utils.json_to_sheet(datos);
+  ws['!cols'] = Object.keys(datos[0]).map(c=>({wch: /Links|Carpeta/.test(c)?60:(c==='Anomalías'?40:16)}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, _clTipo==='LLEGADA'?'Llegada':'Carga');
+  const hoy = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `Checklist_${_clTipo==='LLEGADA'?'Llegada':'Carga'}_${hoy}.xlsx`);
 }
 
 </script>
