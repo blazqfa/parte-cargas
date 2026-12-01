@@ -1452,7 +1452,7 @@ function editarTransportista(envioId){
 </div>
 
 <!-- PÁGINA CHECKLISTS -->
-<div class="page" id="page-checklists" style="display:none;">
+<div class="page" id="page-checklists">
   <div class="section-header">
     <div class="section-title">📋 Checklists de Camiones</div>
   </div>
@@ -1714,6 +1714,7 @@ function goPage(id,btn) {
   if(id==='historico') renderHistorico();
   if(id==='sap')        initSAP();
   if(id==='admin') renderAdmin();
+  if(id==='checklists') verRegistrosChecklist('LLEGADA');
   if(id==='nuevo'&&!editandoId) resetFormEnvio();
 }
 
